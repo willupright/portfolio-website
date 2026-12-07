@@ -49,6 +49,15 @@ export default function Home() {
         <h2 className="text-3xl font-bold mb-10">Projects</h2>
 
         <div className="flex flex-col gap-16 w-full items-center justify-center text-center">
+          <div className="border rounded-xl p-8 hover:shadow-lg transition bg-white">
+            <h3 className="text-2xl font-semibold mb-4">The Great Gobbler Escape</h3>
+            <p className="text-gray-600 mb-6 max-w-3xl mx-auto">
+              A 90-second browser game inspired by the Rockingham Gobbler, an original
+              Shenandoah Valley cryptid. Escape the quarry, dodge obstacles, and reach
+              your car. Play on your phone or computer.
+            </p>
+            <a href="/gobbler-escape" className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Play Gobbler Escape</a>
+          </div>
           {/* Project 1 */}
           <div className="border rounded-xl p-8 hover:shadow-lg transition bg-white">
             <h3 className="text-2xl font-semibold mb-4">
