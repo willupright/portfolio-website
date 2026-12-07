@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createRun, DURATION, GROUND, jump, step, type Run } from './engine.mjs';
+import { createRun, crouch, DURATION, GROUND, jump, step, type Run } from './engine.mjs';
 import styles from './game.module.css';
 
 type Mode = 'ready' | 'running' | 'paused' | 'won' | 'lost';
@@ -57,8 +57,13 @@ function draw(ctx: CanvasRenderingContext2D, s: Run, w: number, reduced: boolean
 
   for (const o of s.obstacles) {
     if (o.kind === 2) {
-      ctx.fillStyle = '#a4c956'; ctx.beginPath(); ctx.ellipse(o.x + o.width / 2, GROUND - 4, o.width / 2, 9, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#d4ed89'; ctx.beginPath(); ctx.arc(o.x + 30, GROUND - 10, 4, 0, 7); ctx.fill();
+      // Trunk stands behind the path; the low branch hangs across the running lane.
+      ctx.fillStyle = '#8c694b'; ctx.fillRect(o.x + 73, GROUND - 215, 25, 210);
+      ctx.strokeStyle = '#bb9469'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(o.x + 82, GROUND - 205); ctx.lineTo(o.x + 85, GROUND - 60); ctx.stroke();
+      ctx.fillStyle = '#9e7750'; ctx.beginPath(); ctx.moveTo(o.x, GROUND - 54); ctx.lineTo(o.x + 86, GROUND - 69); ctx.lineTo(o.x + 98, GROUND - 38); ctx.lineTo(o.x, GROUND - 38); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#365744';
+      for (const [dx, dy, radius] of [[30, 180, 35], [62, 205, 37], [91, 170, 40], [36, 125, 29]]) { ctx.beginPath(); ctx.arc(o.x + dx, GROUND - dy, radius, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#edcf93'; ctx.font = 'bold 12px Arial'; ctx.fillText('DUCK', o.x + 14, GROUND - 75);
     } else if (o.kind === 1) {
       ctx.strokeStyle = '#c39465'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.x, GROUND - 7); ctx.lineTo(o.x + 40, GROUND - 23); ctx.moveTo(o.x + 22, GROUND - 16); ctx.lineTo(o.x + 16, GROUND - 33); ctx.stroke();
     } else {
@@ -69,6 +74,14 @@ function draw(ctx: CanvasRenderingContext2D, s: Run, w: number, reduced: boolean
   // The student: purple backpack, flashlight, and animated running legs.
   if (!(s.immune > 0 && Math.floor(t * 12) % 2)) {
     ctx.save(); ctx.translate(150, GROUND - s.y);
+    if (s.crouching && s.y === 0) {
+      ctx.fillStyle = '#7962af'; ctx.fillRect(-18, -24, 18, 13);
+      ctx.fillStyle = '#e4c275'; ctx.fillRect(-10, -22, 27, 13);
+      ctx.fillStyle = '#e6c7a5'; ctx.beginPath(); ctx.arc(19, -20, 8, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1d242d'; ctx.fillRect(12, -28, 15, 4);
+      ctx.strokeStyle = '#d9e1db'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-6, -11); ctx.lineTo(-14, -4); ctx.lineTo(7, -3); ctx.stroke();
+      ctx.fillStyle = '#c8e4d0'; ctx.fillRect(25, -13, 9, 5);
+    } else {
     ctx.fillStyle = '#e6c7a5'; ctx.beginPath(); ctx.arc(0, -53, 9, 0, 7); ctx.fill();
     ctx.fillStyle = '#1d242d'; ctx.fillRect(-8, -62, 16, 5);
     ctx.fillStyle = '#7962af'; ctx.fillRect(-16, -43, 10, 24);
@@ -80,6 +93,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Run, w: number, reduced: boolean
     ctx.fillStyle = '#c8e4d0'; ctx.fillRect(23, -36, 9, 6);
     const beam = ctx.createLinearGradient(32, 0, 125, 0); beam.addColorStop(0, '#f6edbd40'); beam.addColorStop(1, '#f6edbd00'); ctx.fillStyle = beam;
     ctx.beginPath(); ctx.moveTo(32, -35); ctx.lineTo(125, -55); ctx.lineTo(125, -5); ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
   }
   if (t > 86) {
@@ -99,7 +113,18 @@ export default function Game() {
   const [mode, setMode] = useState<Mode>('ready');
   const [hud, setHud] = useState({ time: 0, lives: 3 });
   const [muted, setMuted] = useState(true);
-  const changeMode = useCallback((m: Mode) => { modeRef.current = m; setMode(m); }, []);
+  const [duckHeld, setDuckHeld] = useState(false);
+  const duckInputs = useRef(new Set<string>());
+  const setDuckInput = useCallback((source: string, held: boolean) => {
+    if (held && modeRef.current === 'running') duckInputs.current.add(source);
+    else duckInputs.current.delete(source);
+    const active = duckInputs.current.size > 0;
+    crouch(run.current, active); setDuckHeld(active);
+  }, []);
+  const changeMode = useCallback((m: Mode) => {
+    duckInputs.current.clear(); crouch(run.current, false); setDuckHeld(false);
+    modeRef.current = m; setMode(m);
+  }, []);
   const beep = useCallback((frequency: number, duration = .1) => {
     if (!sound.current) return;
     try {
@@ -150,23 +175,26 @@ export default function Game() {
     };
     raf = requestAnimationFrame(frame);
     const key = (e: KeyboardEvent) => {
+      if (['ArrowDown', 'KeyS'].includes(e.code) && modeRef.current === 'running') { e.preventDefault(); setDuckInput(e.code, true); return; }
       if (e.target instanceof HTMLElement && /BUTTON|A|INPUT|TEXTAREA/.test(e.target.tagName)) return;
       if (['Space', 'ArrowUp'].includes(e.code) && modeRef.current === 'running') { e.preventDefault(); if (!e.repeat) doJump(); }
       if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
     };
+    const keyup = (e: KeyboardEvent) => { if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); setDuckInput(e.code, false); } };
+    const blur = () => { if (modeRef.current === 'running') changeMode('paused'); };
     const visibility = () => { if (document.hidden && modeRef.current === 'running') changeMode('paused'); };
-    window.addEventListener('keydown', key); document.addEventListener('visibilitychange', visibility);
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); window.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', visibility); };
-  }, [beep, changeMode, doJump, togglePause]);
+    window.addEventListener('keydown', key); window.addEventListener('keyup', keyup); window.addEventListener('blur', blur); document.addEventListener('visibilitychange', visibility);
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', visibility); };
+  }, [beep, changeMode, doJump, togglePause, setDuckInput]);
 
   return <main className={styles.shell}>
     <header className={styles.header}><h1>The Great <em>Gobbler Escape</em></h1></header>
     <section className={styles.game} aria-label="The Great Gobbler Escape game">
       <div className={styles.hud}><div><span>ESCAPE IN</span><strong>{Math.max(0, Math.ceil(DURATION - hud.time))}<small> sec</small></strong></div><div className={styles.progress}><span>QUARRY <b>THE CAR</b></span><progress max={90} value={hud.time} aria-label="Distance to the car" /></div><div><span>CHANCES</span><strong aria-label={`${hud.lives} chances remaining`}>{'●'.repeat(hud.lives)}<i>{'○'.repeat(3 - hud.lives)}</i></strong></div></div>
       <div className={styles.stage}>
-        <canvas ref={canvas} className={styles.canvas} onPointerDown={(e) => { e.preventDefault(); doJump(); }} aria-label="Nighttime quarry chase. Use the Jump button or Space to jump over obstacles." />
+        <canvas ref={canvas} className={styles.canvas} onPointerDown={(e) => { e.preventDefault(); doJump(); }} aria-label="Jump over rocks and sticks with Space or Jump. Hold Down, S, or Duck to crouch under tree branches." />
         {mode !== 'running' && <div className={`${styles.overlay} ${mode === 'ready' ? styles.cover : ''}`}>
-          {mode === 'ready' ? <div className={styles.coverCopy}><p className={styles.eyebrow}>SEPTEMBER 25, 2026 · 9:45 PM</p><h2>Wrong turn.<br />Very wrong turkey.</h2><p>A four-winged legend is on your heels. Jump the rocks, branches, and sludge. Survive 90 seconds to reach your car.</p><button className={styles.primary} onClick={start}>Make your escape</button><span className={styles.hint}>TAP TO JUMP · SPACE ON DESKTOP · 3 CHANCES</span></div> : <div className={styles.result} role="status">
+          {mode === 'ready' ? <div className={styles.coverCopy}><p className={styles.eyebrow}>SEPTEMBER 25, 2026 · 9:45 PM</p><h2>Wrong turn.<br />Very wrong turkey.</h2><p>A four-winged legend is on your heels. Jump over rocks and sticks. Hold Duck under tree branches. Survive 90 seconds to reach your car.</p><button className={styles.primary} onClick={start}>Make your escape</button><span className={styles.hint}>JUMP: SPACE / TAP · DUCK: HOLD DOWN / S</span></div> : <div className={styles.result} role="status">
             {mode !== 'lost' && <p className={styles.eyebrow}>{mode === 'paused' ? 'TAKE A BREATHER' : 'THE ENGINE STARTS. YOU EXHALE.'}</p>}
             <h2>{mode === 'paused' ? 'Chase paused.' : mode === 'won' ? 'You escaped.' : 'GAME OVER'}</h2>
             <p>{mode === 'paused' ? 'Your timer is stopped. Continue when you’re ready.' : mode === 'won' ? 'Keep monsters in the stories. Keep pollution out of Valley waterways.' : `You survived ${Math.floor(hud.time)} seconds`}</p>
@@ -174,7 +202,15 @@ export default function Game() {
           </div>}
         </div>}
       </div>
-      <div className={styles.controls}><button className={styles.jump} disabled={mode !== 'running'} onPointerDown={(e) => { e.preventDefault(); doJump(); }} onClick={(e) => { if (e.detail === 0) doJump(); }}>Jump <span>SPACE / TAP</span></button><button disabled={mode !== 'running' && mode !== 'paused'} onClick={togglePause}>{mode === 'paused' ? 'Resume' : 'Pause'}</button><button aria-pressed={!muted} onClick={() => { sound.current = !sound.current; setMuted(!sound.current); if (sound.current) beep(440); }}>Sound {muted ? 'off' : 'on'}</button></div>
+      <div className={styles.controls}><button className={styles.jump} disabled={mode !== 'running'} onPointerDown={(e) => { e.preventDefault(); doJump(); }} onClick={(e) => { if (e.detail === 0) doJump(); }}>Jump <span>SPACE / TAP</span></button><button className={styles.duck} disabled={mode !== 'running'} aria-pressed={duckHeld}
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDuckInput(`pointer-${e.pointerId}`, true); }}
+        onPointerUp={(e) => setDuckInput(`pointer-${e.pointerId}`, false)}
+        onPointerCancel={(e) => setDuckInput(`pointer-${e.pointerId}`, false)}
+        onLostPointerCapture={(e) => setDuckInput(`pointer-${e.pointerId}`, false)}
+        onKeyDown={(e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); setDuckInput('button-key', true); } }}
+        onKeyUp={(e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); setDuckInput('button-key', false); } }}
+        onBlur={() => setDuckInput('button-key', false)}>Duck <span>HOLD</span></button><button disabled={mode !== 'running' && mode !== 'paused'} onClick={togglePause}>{mode === 'paused' ? 'Resume' : 'Pause'}</button><button aria-pressed={!muted} onClick={() => { sound.current = !sound.current; setMuted(!sound.current); if (sound.current) beep(440); }}>Sound {muted ? 'off' : 'on'}</button></div>
     </section>
   </main>;
 }
+
