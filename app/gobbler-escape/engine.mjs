@@ -1,5 +1,9 @@
 export const DURATION = 90;
 export const GROUND = 318;
+// Tighten the gaps throughout the chase, leaving enough time to land and jump again.
+export function spawnInterval(time) {
+  return 2.3 - 1.25 * Math.min(1, Math.max(0, time / 87));
+}
 export function createRun() {
   return { time: 0, y: 0, vy: 0, lives: 3, immune: 0, next: 2.3, index: 0, obstacles: [], status: 'running' };
 }
@@ -19,7 +23,8 @@ export function step(s, dt, width) {
   if (s.next <= 0 && s.time < 87) {
     const kind = s.index % 3;
     s.obstacles.push({ x: width + 50, width: kind === 2 ? 90 : 42, height: kind === 2 ? 12 : kind === 1 ? 36 : 46, kind });
-    s.next = [2.05, 1.8, 2.3, 1.95][s.index++ % 4];
+    s.index++;
+    s.next = spawnInterval(s.time);
   }
   for (const o of s.obstacles) {
     o.x -= speed * dt;

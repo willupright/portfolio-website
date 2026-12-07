@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, jump, step } from './engine.mjs';
+import { createRun, jump, step, spawnInterval } from './engine.mjs';
+test('obstacle gaps shrink steadily toward the car, with a safe minimum', () => {
+  let previous = Infinity;
+  for (let time = 0; time <= 90; time++) {
+    const gap = spawnInterval(time);
+    assert.ok(gap <= previous); assert.ok(gap >= 1.05 - 1e-9); previous = gap;
+  }
+  assert.ok(spawnInterval(80) < spawnInterval(10) * .6);
+});
 test('jump lands and cannot be repeated midair', () => {
   const s = createRun(); assert.equal(jump(s), true); step(s, 1 / 120, 600);
   assert.equal(jump(s), false);

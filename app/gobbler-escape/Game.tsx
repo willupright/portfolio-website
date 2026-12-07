@@ -99,7 +99,6 @@ export default function Game() {
   const [mode, setMode] = useState<Mode>('ready');
   const [hud, setHud] = useState({ time: 0, lives: 3 });
   const [muted, setMuted] = useState(true);
-  const [best, setBest] = useState(0);
   const changeMode = useCallback((m: Mode) => { modeRef.current = m; setMode(m); }, []);
   const beep = useCallback((frequency: number, duration = .1) => {
     if (!sound.current) return;
@@ -126,8 +125,6 @@ export default function Game() {
     if (!el) return;
     const ctx = el.getContext('2d'); if (!ctx) return;
     let width = 900, raf = 0, last = 0, hudAt = -1;
-    let storedBest = 0;
-    try { storedBest = Math.max(0, Math.min(90, Number(localStorage.getItem('gobbler-best')) || 0)); } catch { /* Private browsing can disable storage. */ }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const resize = () => {
       width = Math.max(600, el.clientWidth);
@@ -145,8 +142,6 @@ export default function Game() {
         if (before !== run.current.lives) beep(140, .25);
         if (run.current.status !== 'running') {
           changeMode(run.current.status); beep(run.current.status === 'won' ? 880 : 110, .4);
-          storedBest = Math.max(storedBest, Math.floor(run.current.time)); setBest(storedBest);
-          try { localStorage.setItem('gobbler-best', String(storedBest)); } catch { /* Game still works without storage. */ }
         }
         const tenth = Math.floor(run.current.time * 10);
         if (tenth !== hudAt || before !== run.current.lives) { hudAt = tenth; setHud({ time: run.current.time, lives: run.current.lives }); }
@@ -165,19 +160,21 @@ export default function Game() {
   }, [beep, changeMode, doJump, togglePause]);
 
   return <main className={styles.shell}>
-    <div className={styles.topline}><a href="/">Will Upright / Projects</a><span>ROCKINGHAM COUNTY, VA</span></div>
-    <header className={styles.header}><div><p className={styles.eyebrow}>A SHENANDOAH VALLEY CREATURE FEATURE</p><h1>The Great<br /><em>Gobbler Escape.</em></h1></div><p className={styles.intro}>You heard the gobble.<br />Now get to the car.</p></header>
+    <header className={styles.header}><h1>The Great <em>Gobbler Escape</em></h1></header>
     <section className={styles.game} aria-label="The Great Gobbler Escape game">
       <div className={styles.hud}><div><span>ESCAPE IN</span><strong>{Math.max(0, Math.ceil(DURATION - hud.time))}<small> sec</small></strong></div><div className={styles.progress}><span>QUARRY <b>THE CAR</b></span><progress max={90} value={hud.time} aria-label="Distance to the car" /></div><div><span>CHANCES</span><strong aria-label={`${hud.lives} chances remaining`}>{'●'.repeat(hud.lives)}<i>{'○'.repeat(3 - hud.lives)}</i></strong></div></div>
       <div className={styles.stage}>
         <canvas ref={canvas} className={styles.canvas} onPointerDown={(e) => { e.preventDefault(); doJump(); }} aria-label="Nighttime quarry chase. Use the Jump button or Space to jump over obstacles." />
         {mode !== 'running' && <div className={`${styles.overlay} ${mode === 'ready' ? styles.cover : ''}`}>
-          {mode === 'ready' ? <div className={styles.coverCopy}><p className={styles.eyebrow}>SEPTEMBER 25, 2026 · 9:45 PM</p><h2>Wrong turn.<br />Very wrong turkey.</h2><p>A four-winged legend is on your heels. Jump the rocks, branches, and sludge. Survive 90 seconds to reach your car.</p><button className={styles.primary} onClick={start}>Make your escape</button><span className={styles.hint}>TAP TO JUMP · SPACE ON DESKTOP · 3 CHANCES</span></div> : <div className={styles.result} role="status"><p className={styles.eyebrow}>{mode === 'paused' ? 'TAKE A BREATHER' : mode === 'won' ? 'THE ENGINE STARTS. YOU EXHALE.' : 'THAT WAS NO ORDINARY TURKEY.'}</p><h2>{mode === 'paused' ? 'Chase paused.' : mode === 'won' ? 'You escaped.' : 'The Gobbler caught up.'}</h2><p>{mode === 'paused' ? 'Your timer is stopped. Continue when you’re ready.' : mode === 'won' ? 'Keep monsters in the stories. Keep pollution out of Valley waterways.' : `You survived ${Math.floor(hud.time)} seconds. Jump just before an obstacle reaches you.`}</p>{mode !== 'paused' && <p className={styles.record}>PERSONAL BEST · {best} / 90 SECONDS</p>}<button className={styles.primary} onClick={mode === 'paused' ? togglePause : start}>{mode === 'paused' ? 'Resume escape' : 'Run it back'}</button></div>}
+          {mode === 'ready' ? <div className={styles.coverCopy}><p className={styles.eyebrow}>SEPTEMBER 25, 2026 · 9:45 PM</p><h2>Wrong turn.<br />Very wrong turkey.</h2><p>A four-winged legend is on your heels. Jump the rocks, branches, and sludge. Survive 90 seconds to reach your car.</p><button className={styles.primary} onClick={start}>Make your escape</button><span className={styles.hint}>TAP TO JUMP · SPACE ON DESKTOP · 3 CHANCES</span></div> : <div className={styles.result} role="status">
+            {mode !== 'lost' && <p className={styles.eyebrow}>{mode === 'paused' ? 'TAKE A BREATHER' : 'THE ENGINE STARTS. YOU EXHALE.'}</p>}
+            <h2>{mode === 'paused' ? 'Chase paused.' : mode === 'won' ? 'You escaped.' : 'GAME OVER'}</h2>
+            <p>{mode === 'paused' ? 'Your timer is stopped. Continue when you’re ready.' : mode === 'won' ? 'Keep monsters in the stories. Keep pollution out of Valley waterways.' : `You survived ${Math.floor(hud.time)} seconds`}</p>
+            <button className={styles.primary} onClick={mode === 'paused' ? togglePause : start}>{mode === 'paused' ? 'Resume escape' : 'Play Again'}</button>
+          </div>}
         </div>}
       </div>
       <div className={styles.controls}><button className={styles.jump} disabled={mode !== 'running'} onPointerDown={(e) => { e.preventDefault(); doJump(); }} onClick={(e) => { if (e.detail === 0) doJump(); }}>Jump <span>SPACE / TAP</span></button><button disabled={mode !== 'running' && mode !== 'paused'} onClick={togglePause}>{mode === 'paused' ? 'Resume' : 'Pause'}</button><button aria-pressed={!muted} onClick={() => { sound.current = !sound.current; setMuted(!sound.current); if (sound.current) beep(440); }}>Sound {muted ? 'off' : 'on'}</button></div>
     </section>
-    <div className={styles.notes}><p><strong>One button. One way out.</strong> Tap the scene or Jump button. Avoid rocks, branches, and green runoff. Three hits end your run.</p><p><strong>A legend with a real message.</strong> The Gobbler is fictional. Water pollution isn’t. Protect the waterways that make the Valley home.</p></div>
-    <footer className={styles.footer}><span>THE ROCKINGHAM GOBBLER</span><span>90 SECONDS · NO DOWNLOAD · PLAY ANYWHERE</span></footer>
   </main>;
 }
