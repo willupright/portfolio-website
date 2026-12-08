@@ -52,7 +52,7 @@ export default function Home() {
           <div className="border rounded-xl p-8 hover:shadow-lg transition bg-white">
             <h3 className="text-2xl font-semibold mb-4">The Great Gobbler Escape</h3>
             <p className="text-gray-600 mb-6 max-w-3xl mx-auto">
-              A 90-second browser game inspired by the Rockingham Gobbler, an original
+              A 60-second browser game inspired by the Rockingham Gobbler, an original
               Shenandoah Valley cryptid. Escape the quarry, dodge obstacles, and reach
               your car. Play on your phone or computer.
             </p>
